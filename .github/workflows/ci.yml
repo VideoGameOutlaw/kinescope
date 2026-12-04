@@ -1,0 +1,91 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cxx: g++ }
+          - { os: ubuntu-latest, cxx: clang++ }
+          - { os: macos-15, cxx: clang++ }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build/cmake -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} && cmake --build build/cmake -j 4
+      - run: ctest --test-dir build/cmake --output-on-failure
+      # Every source file compiles on its own (include what you use).
+      - run: for f in src/*.cpp; do ${{ matrix.cxx }} -std=c++20 -Wall -Wextra -ffp-contract=off -I. -fsyntax-only "$f"; done
+      # The encoder is deterministic across compilers and systems: these MD5s must match everywhere.
+      - name: determinism
+        run: |
+          sh build.sh release ${{ matrix.cxx }}
+          sh tools/make_conformance.sh
+          git diff --exit-code conformance/
+          for s in orbit pan zoom grain cut fade; do
+            build/release/kinescope synth $s 160x96 16 /tmp/$s.y4m
+            build/release/kinescope encode /tmp/$s.y4m /tmp/$s.ksc --crf 28 --aq > /dev/null
+            build/release/kinescope encode /tmp/$s.y4m /tmp/$s-abr.ksc --bitrate 200 > /dev/null
+            echo "$s $(build/release/kinescope hash /tmp/$s.ksc) $(build/release/kinescope hash /tmp/$s-abr.ksc)"
+          done | tee determinism.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: determinism-${{ matrix.os }}-${{ matrix.cxx }}
+          path: determinism.txt
+  determinism-compare:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: d }
+      - run: |
+          ls d/*/determinism.txt
+          first=$(ls d/*/determinism.txt | head -1)
+          for f in d/*/determinism.txt; do diff "$first" "$f"; done
+  planted-bugs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh tools/planted.sh clang++
+  sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh build.sh sanitize clang++
+      - run: build/sanitize/ks_tests .
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh build.sh sanitize clang++
+      # Fixed iteration count and seed: the same inputs on every run.
+      - run: build/sanitize/ks_fuzz conformance 40000 20261203
+      - name: libFuzzer, fixed seed and run count
+        run: |
+          clang++ -std=c++20 -O1 -g -I. -DKS_LIBFUZZER -fsanitize=fuzzer,address,undefined -ffp-contract=off \
+            fuzz/fuzz_decode.cpp src/*.cpp -o ks_libfuzzer
+          mkdir -p corpus && cp conformance/*.ksc corpus/
+          ./ks_libfuzzer -seed=1 -runs=200000 -max_len=16384 corpus
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sh build.sh release g++
+      - working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          npm test

@@ -1,0 +1,9 @@
+# file seq width height frames qp bframes keyint flags stream-md5 decoded-md5
+orbit-b2.ksc orbit 64 48 10 26 2 60 - c0bf4b717b5d6433045251c890e49649 dceee5a8915df20755674ac68f1ac6d6
+pan-p-only.ksc pan 96 64 8 32 0 60 - 29a3d059590f02c6dd74a7e469b80c24 24b07bd93e51f67acaa07f82304fd468
+zoom-odd-aq.ksc zoom 70 38 6 22 1 60 aq 356d076f30510946a96ac37f3cd12460 9c5fef91771392bb80c421d8019aae15
+grain-nodeblock.ksc grain 64 48 6 38 3 60 nodeblock bf6683d90c3c4083b5818bb5a3fb6056 77ea5399ffbf076b589c40483877cbab
+cut-scenecut.ksc cut 64 48 12 30 2 60 - fdad24cea9f88ba3c853cbf0f025e4d7 386fe884c7e7b141159b6dece4c5c357
+fade-crf.ksc fade 64 48 12 28 2 4 crf f822cb9609917b2dbcbedddf9761a8a4 02175cf567ed7578ac06340b238cd582
+orbit-intra.ksc orbit 64 48 6 34 0 1 - e7a1bcea445eb9f406d483d8ea4d8ff4 e50a00670aab0d465a5a61b995923abb
+pan-abr.ksc pan 64 48 10 20 2 60 abr b11db988356fefb3679b018eb28c9cb8 d1de299d39031d15bfce422f7dc550d7
