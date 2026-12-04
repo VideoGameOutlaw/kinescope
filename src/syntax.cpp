@@ -11,6 +11,9 @@ void put16(std::vector<uint8_t>& o, int v) {
   o.push_back(static_cast<uint8_t>(v));
 }
 int get16(const uint8_t* d) { return (d[0] << 8) | d[1]; }
+// Mode used for a neighbouring 4x4 block in most_probable_mode: its own mode when intra, else 1.
+// Kept out of line so the compiler cannot fold the "< 0" test into the following minimum.
+[[gnu::noinline]] int mpm_neighbour(int8_t mode) { return mode < 0 ? 1 : static_cast<int>(mode); }
 }  // namespace
 
 void write_seq_header(const SeqHeader& h, std::vector<uint8_t>& out) {
@@ -120,18 +123,18 @@ Mv MbGrid::predict_mv(int mbx, int mby, const PartRect& r, int list) const {
 }
 
 int MbGrid::most_probable_mode(int mbx, int mby, int x4, int y4) const {
-  const MbInfo& cur = at(mbx, mby);
+  // A neighbour that is unavailable or not intra counts as mode 1 (DC). Each neighbour is mapped
+  // through mpm_neighbour() before the minimum is taken. GCC 15.2 at -O2 (tree PRE) miscompiled the
+  // earlier in-place form `if (b < 0) b = 1;` into `b <= 0`, turning a planar (0) neighbour into DC.
   int a = 1, b = 1;
   if (x4 > 0)
-    a = cur.imode[y4 * 4 + x4 - 1];
+    a = mpm_neighbour(at(mbx, mby).imode[y4 * 4 + x4 - 1]);
   else if (mbx > 0)
-    a = at(mbx - 1, mby).imode[y4 * 4 + 3];
+    a = mpm_neighbour(at(mbx - 1, mby).imode[y4 * 4 + 3]);
   if (y4 > 0)
-    b = cur.imode[(y4 - 1) * 4 + x4];
+    b = mpm_neighbour(at(mbx, mby).imode[(y4 - 1) * 4 + x4]);
   else if (mby > 0)
-    b = at(mbx, mby - 1).imode[12 + x4];
-  if (a < 0) a = 1;
-  if (b < 0) b = 1;
+    b = mpm_neighbour(at(mbx, mby - 1).imode[12 + x4]);
   return a < b ? a : b;
 }
 

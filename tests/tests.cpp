@@ -274,6 +274,18 @@ void test_mv_prediction() {
   g.at(1, 0).imode[12] = 4;
   for (int i = 0; i < 16; ++i) g.at(0, 1).imode[i] = 9;
   CHECK(g.most_probable_mode(1, 1, 0, 0) == 4);
+  // Planar (mode 0) neighbours must win the minimum. GCC 15.2 -O2 once compiled the "not intra
+  // counts as DC" test as "<= 0", which turned a planar neighbour above into DC.
+  g.at(1, 0).imode[12] = 0;
+  CHECK(g.most_probable_mode(1, 1, 0, 0) == 0);
+  g.at(1, 0).imode[12] = -1;
+  for (int i = 0; i < 16; ++i) g.at(0, 1).imode[i] = 0;
+  CHECK(g.most_probable_mode(1, 1, 0, 0) == 0);
+  for (int i = 0; i < 16; ++i) g.at(1, 1).imode[i] = 5;
+  g.at(1, 1).imode[0] = 0;
+  CHECK(g.most_probable_mode(1, 1, 0, 1) == 0);  // above, inside the macroblock
+  CHECK(g.most_probable_mode(1, 1, 1, 0) == 0);  // left, inside the macroblock
+  CHECK(g.most_probable_mode(1, 1, 1, 1) == 5);
 }
 
 void test_deblock() {
